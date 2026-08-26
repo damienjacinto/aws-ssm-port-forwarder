@@ -1,0 +1,154 @@
+import * as vscode from "vscode";
+import { SSMService } from './ssm';
+import { Session } from "./types/session";
+import { AppStorage } from "./AppStorage";
+import { RefreshManager } from "./RefreshManager";
+import { InstanceBase } from "./types/instanceBase";
+import { startSSMPluginAndWait } from "./SSMPluginProvider";
+import { reportError } from "./log";
+
+export class SessionTreeProvider implements vscode.TreeDataProvider<Session>, vscode.Disposable {
+  private readonly treeView: vscode.TreeView<Session>;
+  private readonly disposables: vscode.Disposable[] = [];
+
+  private _onDidChangeTreeData: vscode.EventEmitter<Session | undefined> = new vscode.EventEmitter<Session | undefined>();
+  readonly onDidChangeTreeData: vscode.Event<Session | undefined> = this._onDidChangeTreeData.event;
+
+  constructor(
+    private readonly storage: AppStorage,
+    private readonly refreshManager: RefreshManager
+  ) {
+    this.treeView = vscode.window.createTreeView('aspf.session-list', { treeDataProvider: this });
+    this.disposables.push(
+      this.treeView,
+      this._onDidChangeTreeData,
+      this.storage.onRegionSelectionChanged(() => this.refresh('region_update')),
+      this.storage.onProfileSelectionChanged(() => this.refresh('profile_update')),
+      this.refreshManager.onTimedEvent(() => {
+        // Skip the periodic poll when the view isn't visible to avoid needless API calls.
+        if (this.treeView.visible) {
+          this.refresh('auto_session_list_update');
+        }
+      })
+    );
+  }
+
+  public refresh(_eventName?: string): void {
+    this._onDidChangeTreeData.fire(undefined);
+  }
+
+  public async terminateSession(session: Session): Promise<void> {
+    try {
+      const ssmService = this.getService();
+      if (!ssmService) {
+        return;
+      }
+      await ssmService.terminateSession(session.sessionId);
+      this.refresh('session_terminated');
+    } catch (err) {
+      reportError('Failed to terminate session', err);
+    }
+  }
+
+  public async startPortForwardingSession(target: InstanceBase): Promise<void> {
+    try {
+      const localPort = await this.promptPort('Enter local host port');
+      if (!localPort) {
+        return;
+      }
+      const remotePort = await this.promptPort('Enter instance port');
+      if (!remotePort) {
+        return;
+      }
+
+      const ssmService = this.getService();
+      if (!ssmService) {
+        return;
+      }
+      await ssmService.startPortForwardingSession(
+        target,
+        localPort,
+        remotePort,
+        this.storage.getCurrentProfileId() ?? '',
+        startSSMPluginAndWait
+      );
+      this.refresh('session_started');
+    } catch (err) {
+      reportError('Failed to start port forwarding session', err);
+    }
+  }
+
+  public async startRemotePortForwardingSession(target: InstanceBase): Promise<void> {
+    try {
+      const localPort = await this.promptPort('Enter local host port');
+      if (!localPort) {
+        return;
+      }
+
+      const remoteHost = await vscode.window.showInputBox({ prompt: 'Enter remote host' });
+      if (!remoteHost) {
+        return;
+      }
+
+      const remotePort = await this.promptPort('Enter remote host port');
+      if (!remotePort) {
+        return;
+      }
+
+      const ssmService = this.getService();
+      if (!ssmService) {
+        return;
+      }
+      await ssmService.startRemotePortForwardingSession(
+        target,
+        localPort,
+        remotePort,
+        remoteHost,
+        this.storage.getCurrentProfileId() ?? '',
+        startSSMPluginAndWait
+      );
+      this.refresh('session_started');
+    } catch (err) {
+      reportError('Failed to start remote port forwarding session', err);
+    }
+  }
+
+  getTreeItem(element: Session): vscode.TreeItem {
+    return element;
+  }
+
+  getChildren(element?: Session | undefined): vscode.ProviderResult<Session[]> {
+    if (element) {
+      return Promise.resolve([]);
+    }
+    const ssmService = this.getService();
+    return ssmService ? ssmService.listConnectedSessions() : Promise.resolve([]);
+  }
+
+  dispose() {
+    this.disposables.forEach((d) => d.dispose());
+  }
+
+  private getService(): SSMService | undefined {
+    const currentProfile = this.storage.getCurrentProfileId();
+    const currentRegion = this.storage.getCurrentRegion();
+    if (!currentProfile || !currentRegion) {
+      return undefined;
+    }
+    return new SSMService(this.storage.getCredentialProvider(), currentRegion);
+  }
+
+  private async promptPort(prompt: string): Promise<string | undefined> {
+    const value = await vscode.window.showInputBox({
+      prompt,
+      placeHolder: '22',
+      validateInput: (port: string) => {
+        const n = Number(port);
+        return Number.isInteger(n) && n >= 1 && n <= 65535
+          ? undefined
+          : 'Enter a port number between 1 and 65535';
+      }
+    });
+    return value?.trim() || undefined;
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "name": "aws-ssm-port-forwarder",
+  "displayName": "AWS SSM port forwarder",
+  "description": "Uses AWS SSM to manage port forwarding from VS Code",
+  "publisher": "damienjacinto",
+  "version": "1.0.0",
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "AWS",
+    "EC2",
+    "RDS",
+    "SSM"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/n2jsoft-public-org/aws-ssm-port-forwarder"
+  },
+  "license": "MIT",
+  "activationEvents": [],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "AWS Session Manager",
+      "type": "object",
+      "properties": {
+        "aspf.rdp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable Microsoft Remote Desktop usage (Supported on Windows and MacOS)",
+          "order": 0
+        },
+        "aspf.rdp.portRange.startNumber": {
+          "type": "number",
+          "default": 20000,
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Localhost network port range used for RDP port forwarding. Choose a range that is not used by other applications - start",
+          "order": 1
+        },
+        "aspf.rdp.portRange.endNumber": {
+          "type": "number",
+          "default": 29999,
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Localhost network port range used for RDP port forwarding. Choose a range that is not used by other applications - end",
+          "order": 2
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "session-explorer",
+          "title": "AWS Session Manager",
+          "icon": "$(symbol-variable)"
+        }
+      ]
+    },
+    "views": {
+      "session-explorer": [
+        {
+          "id": "aspf.instance-list",
+          "name": "Instances",
+          "icon": "$(server-environment)"
+        },
+        {
+          "id": "aspf.session-list",
+          "name": "Sessions",
+          "icon": "$(plug)"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aspf.ec2-instances.configureProfile",
+        "title": "Configure Profile",
+        "icon": "$(account)"
+      },
+      {
+        "command": "aspf.ec2-instances.configureRegion",
+        "title": "Configure Region",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "aspf.ec2-instances.refresh",
+        "title": "Refresh Instance List",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "aspf.session-list.refresh",
+        "title": "Refresh Session List",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "aspf.connectRemotePortForward",
+        "title": "Connect to Remote Host..."
+      },
+      {
+        "command": "aspf.connectPortForward",
+        "title": "Connect to Port..."
+      },
+      {
+        "command": "aspf.terminateSession",
+        "title": "Terminate Session"
+      },
+      {
+        "command": "aspf.instance.filter",
+        "title": "Filter Instances...",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "aspf.instance.filter-filled",
+        "title": "Filter Instances...",
+        "icon": "$(filter-filled)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "aspf.instance.filter-filled",
+          "when": "false"
+        },
+        {
+          "command": "aspf.connectPortForward",
+          "when": "false"
+        },
+        {
+          "command": "aspf.connectRemotePortForward",
+          "when": "false"
+        },
+        {
+          "command": "aspf.terminateSession",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "aspf.ec2-instances.refresh",
+          "when": "view == aspf.instance-list",
+          "group": "navigation"
+        },
+        {
+          "command": "aspf.session-list.refresh",
+          "when": "view == aspf.session-list",
+          "group": "navigation"
+        },
+        {
+          "command": "aspf.ec2-instances.configureProfile",
+          "when": "view == aspf.instance-list",
+          "group": "navigation"
+        },
+        {
+          "command": "aspf.ec2-instances.configureRegion",
+          "when": "view == aspf.instance-list",
+          "group": "navigation"
+        },
+        {
+          "command": "aspf.instance.filter",
+          "when": "view == aspf.instance-list && !aspf.instance.filter-filled",
+          "group": "navigation"
+        },
+        {
+          "command": "aspf.instance.filter-filled",
+          "when": "view == aspf.instance-list && aspf.instance.filter-filled",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "aspf.connectPortForward",
+          "when": "view == aspf.instance-list && viewItem =~ /^instance/",
+          "group": "0@2"
+        },
+        {
+          "command": "aspf.connectRemotePortForward",
+          "when": "view == aspf.instance-list && viewItem =~ /^instance/",
+          "group": "0@3"
+        },
+        {
+          "command": "aspf.terminateSession",
+          "when": "view == aspf.session-list && viewItem =~ /^session/",
+          "group": "0@1"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "npm run check-types && npm run lint && node esbuild.js",
+    "watch": "npm-run-all -p watch:*",
+    "watch:esbuild": "node esbuild.js --watch",
+    "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
+    "package": "npm run check-types && npm run lint && node esbuild.js --production",
+    "compile-tests": "tsc -p . --outDir out",
+    "watch-tests": "tsc -p . -w --outDir out",
+    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "check-types": "tsc --noEmit",
+    "lint": "eslint src",
+    "test": "vscode-test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.37.0",
+    "@types/glob": "^9.0.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "24.7.2",
+    "@types/vscode": "^1.104.0",
+    "@typescript-eslint/eslint-plugin": "^8.46.0",
+    "@typescript-eslint/parser": "^8.46.0",
+    "@vscode/test-cli": "^0.0.11",
+    "@vscode/test-electron": "^2.5.2",
+    "esbuild": "^0.25.10",
+    "eslint": "^9.37.0",
+    "glob": "^11.0.3",
+    "globals": "^16.4.0",
+    "mocha": "^11.7.4",
+    "npm-run-all": "^4.1.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0"
+  },
+  "dependencies": {
+    "@aws-sdk/client-ec2": "^3.908.0",
+    "@aws-sdk/client-ssm": "^3.908.0",
+    "@aws-sdk/client-sts": "^3.908.0",
+    "@aws-sdk/credential-providers": "^3.908.0",
+    "@aws-sdk/shared-ini-file-loader": "^3.370.0"
+  }
+}
