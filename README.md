@@ -14,8 +14,10 @@ without leaving VS Code.
 - **Connect to Port…** – `AWS-StartPortForwardingSession`: forward a local port
   to a port on the instance itself.
 - **Connect to Remote Host…** – `AWS-StartPortForwardingSessionToRemoteHost`:
-  forward a local port to `host:port` reachable from the instance (e.g. an RDS
-  endpoint).
+  forward a local port to an arbitrary `host:port` reachable from the instance.
+- **Connect to RDS Database…** – pick an existing RDS instance or Aurora
+  cluster endpoint and jump to it through the selected instance; the endpoint
+  and port are discovered automatically.
 
 ## Requirements
 
@@ -23,17 +25,21 @@ without leaving VS Code.
   (named profiles, SSO, etc.).
 - The [`session-manager-plugin`](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
   binary installed and available on your `PATH`.
+- For the RDS jump, an SSM-managed instance ("jump host") with network access
+  to the database.
 - IAM permissions for `ec2:DescribeInstances`, `ec2:DescribeRegions`,
   `ssm:DescribeInstanceInformation`, `ssm:DescribeSessions`,
-  `ssm:StartSession`, `ssm:TerminateSession`, and `sts:GetCallerIdentity`.
+  `ssm:StartSession`, `ssm:TerminateSession`, `sts:GetCallerIdentity`, and –
+  for the RDS jump – `rds:DescribeDBInstances` and `rds:DescribeDBClusters`.
 
 ## Usage
 
 1. Open the **AWS Session Manager** view container in the activity bar.
 2. Use **Configure Profile** and **Configure Region** (icons in the Instances
    view title bar) to pick an AWS profile and region.
-3. Right-click an instance and choose **Connect to Port…** or
-   **Connect to Remote Host…**, then enter the local/remote ports.
+3. Right-click an instance and choose **Connect to Port…**,
+   **Connect to Remote Host…**, or **Connect to RDS Database…**, then enter
+   the local port (for RDS, pick the database and confirm the port).
 4. Manage running tunnels from the **Sessions** view; **Terminate Session**
    from the context menu.
 

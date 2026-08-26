@@ -43,6 +43,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('aspf.session-list.refresh', (eventName?: string) => sessionListViewProvider.refresh(eventName)),
 		vscode.commands.registerCommand('aspf.connectPortForward', (node: InstanceBase) => sessionListViewProvider.startPortForwardingSession(node)),
 		vscode.commands.registerCommand('aspf.connectRemotePortForward', (node: InstanceBase) => sessionListViewProvider.startRemotePortForwardingSession(node)),
+		vscode.commands.registerCommand('aspf.connectRds', (node: InstanceBase) => sessionListViewProvider.connectToRds(node)),
 		vscode.commands.registerCommand('aspf.terminateSession', (node: Session) => sessionListViewProvider.terminateSession(node)),
 	);
 }

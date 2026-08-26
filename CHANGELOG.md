@@ -5,6 +5,11 @@ this file. See [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **Connect to RDS Database…** command: pick an existing RDS instance or Aurora
+  cluster endpoint and port-forward to it through an SSM-managed jump host.
+
 ## [1.1.0] - 2026-08-26
 
 ### Added

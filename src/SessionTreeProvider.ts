@@ -4,6 +4,7 @@ import { Session } from "./types/session";
 import { AppStorage } from "./AppStorage";
 import { RefreshManager } from "./RefreshManager";
 import { InstanceBase } from "./types/instanceBase";
+import { RDSService } from "./rds";
 import { startSSMPluginAndWait } from "./SSMPluginProvider";
 import { reportError, isSessionAlreadyGone, log } from "./log";
 
@@ -118,6 +119,69 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Session>, vs
     }
   }
 
+  /**
+   * Port-forwards a local port to an existing RDS/Aurora endpoint through
+   * `target`, which must be an SSM-managed instance with network access to the
+   * database (a "jump host").
+   */
+  public async connectToRds(target: InstanceBase): Promise<void> {
+    try {
+      const currentProfile = this.storage.getCurrentProfileId();
+      const currentRegion = this.storage.getCurrentRegion();
+      if (!currentProfile || !currentRegion) {
+        return;
+      }
+
+      const rdsService = new RDSService(this.storage.getCredentialProvider(), currentRegion);
+      const databases = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: 'Loading RDS databases…' },
+        () => rdsService.listDatabases()
+      );
+      if (databases.length === 0) {
+        vscode.window.showInformationMessage(`No reachable RDS databases found in ${currentRegion}.`);
+        return;
+      }
+
+      const picked = await vscode.window.showQuickPick(
+        databases.map(db => ({
+          label: db.identifier,
+          description: `${db.endpoint}:${db.port}`,
+          detail: db.engine,
+          db
+        })),
+        {
+          title: `Select an RDS database to reach via ${target.label}`,
+          matchOnDescription: true,
+          matchOnDetail: true
+        }
+      );
+      if (!picked) {
+        return;
+      }
+
+      const localPort = await this.promptPort('Enter local host port', String(picked.db.port));
+      if (!localPort) {
+        return;
+      }
+
+      const ssmService = this.getService();
+      if (!ssmService) {
+        return;
+      }
+      await ssmService.startRemotePortForwardingSession(
+        target,
+        localPort,
+        String(picked.db.port),
+        picked.db.endpoint,
+        currentProfile,
+        startSSMPluginAndWait
+      );
+      this.refresh('session_started');
+    } catch (err) {
+      reportError('Failed to start RDS port forwarding session', err);
+    }
+  }
+
   getTreeItem(element: Session): vscode.TreeItem {
     return element;
   }
@@ -143,10 +207,11 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Session>, vs
     return new SSMService(this.storage.getCredentialProvider(), currentRegion);
   }
 
-  private async promptPort(prompt: string): Promise<string | undefined> {
+  private async promptPort(prompt: string, defaultValue?: string): Promise<string | undefined> {
     const value = await vscode.window.showInputBox({
       prompt,
-      placeHolder: '22',
+      value: defaultValue,
+      placeHolder: defaultValue ?? '22',
       validateInput: (port: string) => {
         const n = Number(port);
         return Number.isInteger(n) && n >= 1 && n <= 65535

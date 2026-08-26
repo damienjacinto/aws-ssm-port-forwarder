@@ -105,6 +105,10 @@
         "title": "Connect to Port..."
       },
       {
+        "command": "aspf.connectRds",
+        "title": "Connect to RDS Database..."
+      },
+      {
         "command": "aspf.terminateSession",
         "title": "Terminate Session"
       },
@@ -131,6 +135,10 @@
         },
         {
           "command": "aspf.connectRemotePortForward",
+          "when": "false"
+        },
+        {
+          "command": "aspf.connectRds",
           "when": "false"
         },
         {
@@ -182,6 +190,11 @@
           "group": "0@3"
         },
         {
+          "command": "aspf.connectRds",
+          "when": "view == aspf.instance-list && viewItem =~ /^instance/",
+          "group": "0@4"
+        },
+        {
           "command": "aspf.terminateSession",
           "when": "view == aspf.session-list && viewItem =~ /^session/",
           "group": "0@1"
@@ -224,6 +237,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-ec2": "^3.908.0",
+    "@aws-sdk/client-rds": "^3.908.0",
     "@aws-sdk/client-ssm": "^3.908.0",
     "@aws-sdk/client-sts": "^3.908.0",
     "@aws-sdk/credential-providers": "^3.908.0",

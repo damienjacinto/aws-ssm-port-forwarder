@@ -10,6 +10,7 @@ const EXPECTED_COMMANDS = [
   'aspf.session-list.refresh',
   'aspf.connectPortForward',
   'aspf.connectRemotePortForward',
+  'aspf.connectRds',
   'aspf.terminateSession',
   'aspf.instance.filter',
   'aspf.instance.filter-filled',
