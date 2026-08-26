@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { InstanceBase } from "./instanceBase";
+import { Scope } from "./scope";
 
 export class ManagedInstance extends InstanceBase {
   constructor(
@@ -8,9 +9,10 @@ export class ManagedInstance extends InstanceBase {
     public readonly instanceId: string,
     public readonly platform: string,
     public readonly ipv4: string,
+    scope: Scope,
     public readonly collapsibleState: vscode.TreeItemCollapsibleState
   ) {
-    super(label, status, instanceId, platform, collapsibleState);
+    super(label, status, instanceId, platform, scope, collapsibleState);
 
     const hoverMessage = this.updateTooltip(this.tooltip);
     this.tooltip = hoverMessage.value;

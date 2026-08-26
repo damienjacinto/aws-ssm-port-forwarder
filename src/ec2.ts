@@ -4,14 +4,15 @@ import { EC2Instance } from "./types/ec2Instance";
 import { TreeItemCollapsibleState } from "vscode";
 import { sort } from './utils';
 import { CredentialProvider } from './AppStorage';
+import { Scope } from './types/scope';
 import { reportError } from './log';
 
 export class EC2Service {
   private client: EC2Client;
-  constructor(credentialProvider: CredentialProvider, region?: string) {
+  constructor(credentialProvider: CredentialProvider, private readonly scope: Scope) {
     this.client = new EC2Client({
       credentials: credentialProvider,
-      region: region
+      region: scope.region
     });
   }
 
@@ -36,13 +37,14 @@ export class EC2Service {
           instance.Platform || instance.PlatformDetails || '',
           instance.PrivateIpAddress || '',
           instance.PublicIpAddress || '',
+          this.scope,
           TreeItemCollapsibleState.None
         );
       });
       const getLabel = (i: EC2Instance): string => i.label;
       return sort(instanceItems, getLabel);
     } catch (error) {
-      reportError('Failed to list EC2 instances', error);
+      reportError(`Failed to list EC2 instances (${this.scope.profile} · ${this.scope.region})`, error);
       return [];
     }
   }

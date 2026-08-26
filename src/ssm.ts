@@ -9,24 +9,41 @@ import {
 } from '@aws-sdk/client-ssm';
 import { STSClient, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
 import { TreeItemCollapsibleState } from "vscode";
-import { Session } from "./types/session";
+import { Session, SessionKind } from "./types/session";
 import { sort } from './utils';
 import { ManagedInstance } from "./types/managedInstance";
 import { InstanceBase } from "./types/instanceBase";
 import { CredentialProvider } from "./AppStorage";
+import { Scope } from "./types/scope";
 import { StartSsmPlugin } from "./SSMPluginProvider";
 import { logError } from "./log";
+
+/** Derive the session kind from the tag we write into Reason, falling back to host/document heuristics. */
+function resolveSessionKind(reason: string, documentName: string): SessionKind {
+  const tagged = /^\[(rds|eks|host|port)\]/i.exec(reason);
+  if (tagged) {
+    return tagged[1].toLowerCase() as SessionKind;
+  }
+  const host = /->\s*([^\s:]+)/.exec(reason)?.[1] ?? '';
+  if (/\.rds\./i.test(host)) {
+    return 'rds';
+  }
+  if (/\.eks\./i.test(host)) {
+    return 'eks';
+  }
+  return documentName === 'AWS-StartPortForwardingSessionToRemoteHost' ? 'host' : 'port';
+}
 
 export class SSMService {
   private client: SSMClient;
   private stsClient: STSClient;
-  constructor(credentialProvider: CredentialProvider, private region: string) {
+  constructor(credentialProvider: CredentialProvider, private readonly scope: Scope) {
     this.client = new SSMClient({
-      region: region,
+      region: scope.region,
       credentials: credentialProvider
     });
     this.stsClient = new STSClient({
-      region: region,
+      region: scope.region,
       credentials: credentialProvider
     });
   }
@@ -53,14 +70,15 @@ export class SSMService {
         session.StartDate || new Date(),
         session.DocumentName || '',
         session.Reason || '',
-        '', // profile not tracked here
-        this.region,
+        this.scope.profile,
+        this.scope.region,
+        resolveSessionKind(session.Reason || '', session.DocumentName || ''),
         TreeItemCollapsibleState.None
       ));
       const getLabel = (session: Session): string => session.label;
       return sort(sessionViewItems, getLabel);
     } catch (error) {
-      logError('Failed to list SSM sessions', error);
+      logError(`Failed to list SSM sessions (${this.scope.profile} · ${this.scope.region})`, error);
       return [];
     }
   }
@@ -90,12 +108,13 @@ export class SSMService {
         instance.InstanceId || '',
         instance.PlatformType || '',
         instance.IPAddress || '',
+        this.scope,
         TreeItemCollapsibleState.None
       ));
       const getLabel = (i: ManagedInstance): string => i.label;
       return sort(instanceItems, getLabel);
     } catch (error) {
-      logError('Failed to list managed instances', error);
+      logError(`Failed to list managed instances (${this.scope.profile} · ${this.scope.region})`, error);
       return [];
     }
   }
@@ -108,20 +127,19 @@ export class SSMService {
     target: InstanceBase,
     localPort: string,
     remotePort: string,
-    profile: string,
     startSSMPlugin: StartSsmPlugin
   ): Promise<void> {
     const command = new StartSessionCommand({
       DocumentName: 'AWS-StartPortForwardingSession',
       Target: target.instanceId,
-      Reason: `${localPort} -> ${target.instanceId}:${remotePort}`,
+      Reason: `[port] ${localPort} -> ${target.instanceId}:${remotePort}`,
       Parameters: {
         "portNumber": [remotePort],
         "localPortNumber": [localPort],
       }
     });
     const response = await this.client.send(command);
-    await startSSMPlugin(response, profile, this.region, command, this.client);
+    await startSSMPlugin(response, this.scope.profile, this.scope.region, command, this.client);
   }
 
   async startRemotePortForwardingSession(
@@ -129,13 +147,13 @@ export class SSMService {
     localPort: string,
     remotePort: string,
     remoteHost: string,
-    profile: string,
-    startSSMPlugin: StartSsmPlugin
+    startSSMPlugin: StartSsmPlugin,
+    kind: SessionKind = 'host'
   ): Promise<void> {
     const command = new StartSessionCommand({
       DocumentName: 'AWS-StartPortForwardingSessionToRemoteHost',
       Target: target.instanceId,
-      Reason: `${localPort} -> ${remoteHost}:${remotePort}`,
+      Reason: `[${kind}] ${localPort} -> ${remoteHost}:${remotePort}`,
       Parameters: {
         "host": [remoteHost],
         "portNumber": [remotePort],
@@ -143,6 +161,6 @@ export class SSMService {
       }
     });
     const response = await this.client.send(command);
-    await startSSMPlugin(response, profile, this.region, command, this.client);
+    await startSSMPlugin(response, this.scope.profile, this.scope.region, command, this.client);
   }
 }

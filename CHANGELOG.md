@@ -8,7 +8,33 @@ this file. See [Keep a Changelog](http://keepachangelog.com/).
 ### Added
 
 - **Connect to RDS Database…** command: pick an existing RDS instance or Aurora
-  cluster endpoint and port-forward to it through an SSM-managed jump host.
+  cluster endpoint and port-forward to it through an SSM-managed jump host. The
+  local port is editable per run and defaults to the `aspf.rds.localPort`
+  setting (9001).
+- **Connect to EKS Cluster…** command: pick an EKS cluster and port-forward to
+  its Kubernetes API server through an SSM-managed jump host. The local port is
+  editable per run and defaults to the `aspf.eks.localPort` setting (9444).
+
+- **Terminate All Sessions** action in the Sessions view `…` menu: closes every
+  active Session Manager session after a confirmation prompt.
+
+- **Multiple profiles / regions** at once: **Add Profile / Region** replaces the
+  single-selection *Configure Profile* / *Configure Region* commands. The
+  Instances and Sessions views now group content by profile, tunnels can run
+  against several accounts simultaneously, and **Terminate All Sessions** spans
+  every added profile. A previously configured single profile/region is migrated
+  automatically.
+
+### Changed
+
+- Sessions view rows now show a type badge (RDS / EKS / Host / Port) and a
+  distinct icon per connection type, and are grouped by type.
+
+### Fixed
+
+- Starting a tunnel on a local port that is already in use now fails fast with a
+  clear "port … is already in use" message instead of a generic plugin error,
+  and no orphaned SSM session is left behind.
 
 ## [1.1.0] - 2026-08-26
 

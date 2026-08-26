@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { Scope } from "./scope";
 
 export class InstanceBase extends vscode.TreeItem {
   constructor(
@@ -6,6 +7,7 @@ export class InstanceBase extends vscode.TreeItem {
     public readonly status: string,
     public readonly instanceId: string,
     public readonly platform: string,
+    public readonly scope: Scope,
     public readonly collapsibleState: vscode.TreeItemCollapsibleState
   ) {
     super(label, collapsibleState);
@@ -28,6 +30,7 @@ export class InstanceBase extends vscode.TreeItem {
     const hoverMessage = new vscode.MarkdownString();
     hoverMessage.appendMarkdown(`* InstanceId: ${this.instanceId}\n`);
     hoverMessage.appendMarkdown(`* Platform: ${this.platform}\n`);
+    hoverMessage.appendMarkdown(`* Profile: ${this.scope.profile} · ${this.scope.region}\n`);
     return hoverMessage;
   }
 }

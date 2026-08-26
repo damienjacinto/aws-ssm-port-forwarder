@@ -39,7 +39,16 @@ export function startSSMPluginAndWait(
     ];
 
     const sessionId = sessionResponse.SessionId;
+    const params = command.input.Parameters ?? {};
+    const localPort = params.localPortNumber?.[0] ?? '?';
+    const remotePort = params.portNumber?.[0] ?? '?';
+    const remoteHost = params.host?.[0] ?? command.input.Target ?? '?';
+    const route = `localhost:${localPort} -> ${remoteHost}:${remotePort}`;
     let settled = false;
+    let recentOutput = '';
+    const remember = (text: string) => { recentOutput = (recentOutput + text).slice(-2000); };
+
+    log(`Starting port forward via ${command.input.Target} (${route})${sessionId ? `, session ${sessionId}` : ''}`);
 
     const settle = (fn: () => void) => {
       if (!settled) {
@@ -69,15 +78,19 @@ export function startSSMPluginAndWait(
 
     child.stdout?.on('data', (data: Buffer) => {
       const text = data.toString();
+      remember(text);
       log(text.trimEnd());
       vscode.commands.executeCommand('aspf.session-list.refresh', 'ssm_plugin_data');
       if (text.includes('Waiting for connections')) {
+        log(`Tunnel ready (${route})`);
         settle(() => resolve(sessionId));
       }
     });
 
     child.stderr?.on('data', (data: Buffer) => {
-      log(data.toString().trimEnd());
+      const text = data.toString();
+      remember(text);
+      log(text.trimEnd());
     });
 
     child.on('error', (err) => {
@@ -92,11 +105,14 @@ export function startSSMPluginAndWait(
 
     child.on('exit', (code, signal) => {
       activeChildren.delete(child);
-      log(`session-manager-plugin for ${sessionId} exited (code=${code ?? 'null'}, signal=${signal ?? 'null'})`);
+      log(`session-manager-plugin for ${sessionId} (${route}) exited (code=${code ?? 'null'}, signal=${signal ?? 'null'})`);
       void terminateRemoteSession();
       vscode.commands.executeCommand('aspf.session-list.refresh', 'ssm_plugin_exit');
+      const portInUse = /address already in use|bind:|EADDRINUSE|in use|already been used/i.test(recentOutput);
       settle(() => reject(new Error(
-        `session-manager-plugin exited before the tunnel was ready (code=${code ?? 'null'})`
+        portInUse
+          ? `Local port ${localPort} is already in use.`
+          : `session-manager-plugin exited before the tunnel was ready (code=${code ?? 'null'})`
       )));
     });
   });

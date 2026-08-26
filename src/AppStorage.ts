@@ -2,74 +2,92 @@ import * as vscode from "vscode";
 
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { RegionService } from "./regions";
+import { Scope, scopeId } from "./types/scope";
 
-const currentProfilesKey = 'aspf.currentProfileId';
-const regionsKey = 'aspf.regions';
-const currentRegionsKey = 'aspf.currentRegion';
+const scopesKey = 'aspf.scopes';
+const regionsKeyPrefix = 'aspf.regions:';
 const currentInstanceFilterKey = 'aspf.currentInstanceFilter';
+
+// Legacy single-selection keys (pre multi-profile); migrated on first run.
+const legacyProfileKey = 'aspf.currentProfileId';
+const legacyRegionKey = 'aspf.currentRegion';
 
 export type CredentialProvider = ReturnType<typeof fromNodeProviderChain>;
 
 export class AppStorage {
-  private credentialProvider: CredentialProvider | undefined = undefined;
+  private readonly credentialProviders = new Map<string, CredentialProvider>();
+
   public constructor(private readonly memento: vscode.Memento) {
-
+    this.migrateLegacySelection();
   }
 
-  public getCredentialProvider(): CredentialProvider {
-    if (this.credentialProvider) {
-      return this.credentialProvider;
+  private migrateLegacySelection(): void {
+    if (this.memento.get(scopesKey) !== undefined) {
+      return;
     }
-    this.credentialProvider = fromNodeProviderChain({ profile: this.getCurrentProfileId() });
-    return this.credentialProvider;
+    const profile = this.memento.get<string>(legacyProfileKey);
+    const region = this.memento.get<string>(legacyRegionKey);
+    if (profile && region) {
+      void this.memento.update(scopesKey, [{ profile, region }]);
+    }
   }
 
-  // Profile
-  private profileEmitter: vscode.EventEmitter<string> = new vscode.EventEmitter<string>();
-  public readonly onProfileSelectionChanged: vscode.Event<string> = this.profileEmitter.event;
+  /** One cached credential provider per profile. */
+  public getCredentialProvider(profile: string): CredentialProvider {
+    let provider = this.credentialProviders.get(profile);
+    if (!provider) {
+      provider = fromNodeProviderChain({ profile });
+      this.credentialProviders.set(profile, provider);
+    }
+    return provider;
+  }
 
-  // Region
-  private regionEmitter: vscode.EventEmitter<string> = new vscode.EventEmitter<string>();
-  public readonly onRegionSelectionChanged: vscode.Event<string> = this.regionEmitter.event;
+  // Scopes
+  private scopesEmitter = new vscode.EventEmitter<void>();
+  public readonly onScopesChanged: vscode.Event<void> = this.scopesEmitter.event;
 
-  // Instance Filter
+  public listScopes(): Scope[] {
+    const scopes = this.memento.get<Scope[]>(scopesKey);
+    if (scopes) {
+      return scopes;
+    }
+    // Fall back to the legacy single selection until migration persists (see constructor).
+    const profile = this.memento.get<string>(legacyProfileKey);
+    const region = this.memento.get<string>(legacyRegionKey);
+    return profile && region ? [{ profile, region }] : [];
+  }
+  public hasScopes(): boolean {
+    return this.listScopes().length > 0;
+  }
+  public async addScope(scope: Scope): Promise<void> {
+    const scopes = this.listScopes();
+    if (scopes.some(s => scopeId(s) === scopeId(scope))) {
+      return;
+    }
+    await this.memento.update(scopesKey, [...scopes, scope]);
+    this.scopesEmitter.fire();
+  }
+  public async removeScope(scope: Scope): Promise<void> {
+    const scopes = this.listScopes().filter(s => scopeId(s) !== scopeId(scope));
+    await this.memento.update(scopesKey, scopes);
+    this.scopesEmitter.fire();
+  }
+
+  // Regions (cached per profile)
+  public async getRegions(profile: string): Promise<string[]> {
+    const key = regionsKeyPrefix + profile;
+    let regions = this.memento.get<string[]>(key, []);
+    if (regions.length === 0) {
+      regions = await new RegionService(this.getCredentialProvider(profile)).getRegions();
+      await this.memento.update(key, regions);
+    }
+    return regions;
+  }
+
+  // Instance filter (global across scopes)
   private filterEmitter: vscode.EventEmitter<string> = new vscode.EventEmitter<string>();
   public readonly onInstanceFilterChanged: vscode.Event<string> = this.filterEmitter.event;
 
-  // Profile methods
-  public getCurrentProfileId(): string | undefined {
-    return this.memento.get<string>(currentProfilesKey);
-  }
-  public async setCurrentProfileId(id: string | undefined): Promise<void> {
-    await this.memento.update(currentProfilesKey, id);
-    this.credentialProvider = undefined;
-    this.profileEmitter.fire('profile_update');
-  }
-
-  // Region methods
-  public getCurrentRegion(): string | undefined {
-    return this.memento.get<string>(currentRegionsKey);
-  }
-  public async setCurrentRegion(id: string | undefined): Promise<void> {
-    await this.memento.update(currentRegionsKey, id);
-    this.credentialProvider = undefined;
-    this.regionEmitter.fire('region_update');
-  }
-  public async getRegions(): Promise<string[]> {
-    let storedRegions = this.memento.get<string[]>(regionsKey, []);
-    if (!storedRegions || storedRegions.length === 0) {
-      const credentialProvider = this.getCredentialProvider();
-      const regionService = new RegionService(credentialProvider);
-      storedRegions = await regionService.getRegions();
-      await this.updateRegionData(storedRegions);
-    }
-    return storedRegions;
-  }
-  private async updateRegionData(regions: string[]) {
-    await this.memento.update(regionsKey, regions);
-  }
-
-  // Instance Filter methods
   public getCurrentInstanceFilter(): string | undefined {
     return this.memento.get<string>(currentInstanceFilterKey);
   }

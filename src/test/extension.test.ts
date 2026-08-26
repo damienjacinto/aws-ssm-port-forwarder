@@ -4,13 +4,15 @@ import * as vscode from 'vscode';
 const EXTENSION_ID = 'damienjacinto.aws-ssm-port-forwarder';
 
 const EXPECTED_COMMANDS = [
-  'aspf.ec2-instances.configureProfile',
-  'aspf.ec2-instances.configureRegion',
+  'aspf.addScope',
+  'aspf.removeScope',
   'aspf.ec2-instances.refresh',
   'aspf.session-list.refresh',
+  'aspf.session-list.terminateAll',
   'aspf.connectPortForward',
   'aspf.connectRemotePortForward',
   'aspf.connectRds',
+  'aspf.connectEks',
   'aspf.terminateSession',
   'aspf.instance.filter',
   'aspf.instance.filter-filled',
