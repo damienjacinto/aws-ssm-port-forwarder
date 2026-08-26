@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { StartSessionCommandOutput, StartSessionCommand, SSMClient, TerminateSessionCommand } from "@aws-sdk/client-ssm";
 import { spawn, ChildProcess } from "child_process";
-import { log, logError } from "./log";
+import { log, logError, isSessionAlreadyGone } from "./log";
 
 export type StartSsmPlugin = (
   sessionResponse: StartSessionCommandOutput,
@@ -56,6 +56,10 @@ export function startSSMPluginAndWait(
         await client.send(new TerminateSessionCommand({ SessionId: sessionId }));
         log(`Closed session ${sessionId}`);
       } catch (err) {
+        if (isSessionAlreadyGone(err)) {
+          log(`Session ${sessionId} was already closed`);
+          return;
+        }
         logError(`Failed to terminate session ${sessionId}`, err);
       }
     };

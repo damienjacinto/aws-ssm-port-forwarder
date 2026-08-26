@@ -5,7 +5,7 @@ import { AppStorage } from "./AppStorage";
 import { RefreshManager } from "./RefreshManager";
 import { InstanceBase } from "./types/instanceBase";
 import { startSSMPluginAndWait } from "./SSMPluginProvider";
-import { reportError } from "./log";
+import { reportError, isSessionAlreadyGone, log } from "./log";
 
 export class SessionTreeProvider implements vscode.TreeDataProvider<Session>, vscode.Disposable {
   private readonly treeView: vscode.TreeView<Session>;
@@ -38,15 +38,20 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Session>, vs
   }
 
   public async terminateSession(session: Session): Promise<void> {
+    const ssmService = this.getService();
+    if (!ssmService) {
+      return;
+    }
     try {
-      const ssmService = this.getService();
-      if (!ssmService) {
-        return;
-      }
       await ssmService.terminateSession(session.sessionId);
-      this.refresh('session_terminated');
     } catch (err) {
-      reportError('Failed to terminate session', err);
+      if (isSessionAlreadyGone(err)) {
+        log(`Session ${session.sessionId} was already closed`);
+      } else {
+        reportError('Failed to terminate session', err);
+      }
+    } finally {
+      this.refresh('session_terminated');
     }
   }
 
