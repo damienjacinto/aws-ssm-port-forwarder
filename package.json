@@ -3,7 +3,7 @@
   "displayName": "AWS SSM port forwarder",
   "description": "Uses AWS SSM to manage port forwarding from VS Code",
   "publisher": "damienjacinto",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "engines": {
     "vscode": "^1.104.0"
   },
